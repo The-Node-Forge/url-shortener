@@ -1,4 +1,3 @@
-/* eslint-disable space-before-function-paren */
 /**
  * Parses a time string (e.g. "1h", "30m", "1h30m", "2h15m10s", "100ms")
  * into milliseconds. Throws an error if the format is invalid.

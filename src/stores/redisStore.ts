@@ -1,4 +1,3 @@
-/* eslint-disable space-before-function-paren */
 // stores/redisStore.ts
 
 // Type-only import for type-checking. This won't force a runtime dependency unless RedisStore is actually used.

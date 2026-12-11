@@ -1,5 +1,5 @@
 /* eslint-disable no-magic-numbers */
-/* eslint-disable space-before-function-paren */
+
 import { type ShortenOptions, type StoreAdapter } from '../types/types';
 import { parseExpiresIn } from '../utils/parseExpiresIn';
 
