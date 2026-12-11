@@ -1,23 +1,38 @@
 // stores/redisStore.ts
 
-// Type-only import for type-checking. This won't force a runtime dependency unless RedisStore is actually used.
-import type { RedisClientType } from 'redis';
-
 import { type StoreAdapter, type StoreEntry } from '../types/types';
 
 /**
+ * The small slice of a node-redis client that RedisStore needs. Typing it
+ * structurally (instead of importing `redis` types) means RedisStore works with
+ * any node-redis version, and `redis` stays an optional install.
+ */
+export interface RedisLikeClient {
+  get(key: string): Promise<unknown>;
+  set(
+    key: string,
+    value: string,
+    options?: { EX?: number; NX?: true },
+  ): Promise<unknown>;
+  del(key: string): Promise<unknown>;
+  exists(key: string): Promise<unknown>;
+  keys(pattern: string): Promise<unknown>;
+}
+
+const TTL_DIVIDER = 1000;
+
+/**
  * RedisStore implements the StoreAdapter interface using Redis for persistence.
- * Each method includes try/catch blocks to handle possible asynchronous errors.
  *
- * Note: Ensure that you have installed the optional 'redis' package if you plan to use this store.
+ * Note: install the optional 'redis' package and pass in a connected client.
  */
 export class RedisStore implements StoreAdapter {
-  constructor(private client: RedisClientType) {}
+  constructor(private readonly client: RedisLikeClient) {}
 
   async get(alias: string): Promise<StoreEntry | null> {
     try {
       const data = await this.client.get(alias);
-      return data ? JSON.parse(data) : null;
+      return typeof data === 'string' && data ? JSON.parse(data) : null;
     } catch (error) {
       console.error(`Error getting alias ${alias} from Redis:`, error);
       return null;
@@ -30,22 +45,27 @@ export class RedisStore implements StoreAdapter {
     override: boolean = false,
   ): Promise<void> {
     try {
-      const exists = await this.has(alias);
-      if (exists && !override) {
+      const options: { EX?: number; NX?: true } = {};
+
+      if (entry.expiresAt) {
+        const ttl = Math.ceil((entry.expiresAt - Date.now()) / TTL_DIVIDER);
+        // Already expired: storing it would make it live forever.
+        if (ttl <= 0) {
+          await this.client.del(alias);
+          return;
+        }
+        options.EX = ttl;
+      }
+
+      // NX makes "only set if missing" atomic, so two requests can't claim the
+      // same alias between a has() check and the write.
+      if (!override) options.NX = true;
+
+      const result = await this.client.set(alias, JSON.stringify(entry), options);
+      if (!override && result === null) {
         throw new Error(
           `Alias "${alias}" already exists. Use override option to replace it.`,
         );
-      }
-
-      const TTL_DIVIDER = 1000;
-
-      const ttl = entry.expiresAt
-        ? Math.ceil((entry.expiresAt - Date.now()) / TTL_DIVIDER)
-        : undefined;
-      if (ttl && ttl > 0) {
-        await this.client.set(alias, JSON.stringify(entry), { EX: ttl });
-      } else {
-        await this.client.set(alias, JSON.stringify(entry));
       }
     } catch (error) {
       console.error(`Error setting alias ${alias} in Redis:`, error);
@@ -70,14 +90,18 @@ export class RedisStore implements StoreAdapter {
     }
   }
 
+  private async allKeys(): Promise<string[]> {
+    const keys = await this.client.keys('*');
+    return Array.isArray(keys) ? keys.map(String) : [];
+  }
+
   async list(): Promise<Record<string, StoreEntry>> {
     const entries: Record<string, StoreEntry> = {};
     try {
-      const keys = await this.client.keys('*');
-      for (const key of keys) {
+      for (const key of await this.allKeys()) {
         try {
           const val = await this.client.get(key);
-          if (val) entries[key] = JSON.parse(val);
+          if (typeof val === 'string' && val) entries[key] = JSON.parse(val);
         } catch (innerError) {
           console.error(`Error parsing key ${key} in Redis:`, innerError);
         }
@@ -90,12 +114,11 @@ export class RedisStore implements StoreAdapter {
 
   async clearExpired(): Promise<void> {
     try {
-      const keys = await this.client.keys('*');
       const now = Date.now();
-      for (const key of keys) {
+      for (const key of await this.allKeys()) {
         try {
           const val = await this.client.get(key);
-          if (val) {
+          if (typeof val === 'string' && val) {
             const entry: StoreEntry = JSON.parse(val);
             if (entry.expiresAt && now > entry.expiresAt) {
               await this.client.del(key);

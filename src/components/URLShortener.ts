@@ -1,5 +1,7 @@
 /* eslint-disable no-magic-numbers */
 
+import { randomInt } from 'node:crypto';
+
 import { type ShortenOptions, type StoreAdapter } from '../types/types';
 import { parseExpiresIn } from '../utils/parseExpiresIn';
 
@@ -12,6 +14,8 @@ export class URLShortener {
   private readonly store: StoreAdapter;
 
   private static readonly DEFAULT_CODE_LENGTH = 6;
+  private static readonly MAX_ALIAS_LENGTH = 64;
+  private static readonly ALIAS_PATTERN = /^[A-Za-z0-9_-]+$/;
   private static readonly CHAR_SET =
     'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
@@ -40,6 +44,13 @@ export class URLShortener {
     // Validate input URL
     if (!this.isValidUrl(longUrl)) {
       throw new Error('Invalid URL format.');
+    }
+
+    // Validate a custom alias (it ends up in a URL path and a Redis key)
+    if (options?.alias !== undefined && !this.isValidAlias(options.alias)) {
+      throw new Error(
+        'Invalid alias. Use 1-64 letters, numbers, hyphens or underscores.',
+      );
     }
 
     // If no alias provided, generate a random one
@@ -120,26 +131,34 @@ export class URLShortener {
   }
 
   /**
-   * Helper method to validate a URL string using the built-in URL constructor.
+   * Validates a URL string. Only http(s) links are accepted so the shortener
+   * can't be used to redirect to javascript:, data: or file: URLs.
    */
   private isValidUrl(url: string): boolean {
     try {
-      new URL(url);
-      return true;
+      const { protocol } = new URL(url);
+      return protocol === 'http:' || protocol === 'https:';
     } catch {
       return false;
     }
   }
 
+  private isValidAlias(alias: string): boolean {
+    return (
+      alias.length > 0 &&
+      alias.length <= URLShortener.MAX_ALIAS_LENGTH &&
+      URLShortener.ALIAS_PATTERN.test(alias)
+    );
+  }
+
   /**
-   * Generates a random alphanumeric code of the specified length.
+   * Generates a cryptographically random alphanumeric code of the given length.
    * Used for alias generation.
    */
   private generateCode(length: number): string {
     let code = '';
     for (let i = 0; i < length; i++) {
-      const randomIndex = Math.floor(Math.random() * URLShortener.CHAR_SET.length);
-      code += URLShortener.CHAR_SET[randomIndex];
+      code += URLShortener.CHAR_SET[randomInt(URLShortener.CHAR_SET.length)];
     }
     return code;
   }
