@@ -3,6 +3,7 @@
  * into milliseconds. Throws an error if the format is invalid.
  *
  * Supported units:
+ * - d: days
  * - h: hours
  * - m: minutes
  * - s: seconds
@@ -28,12 +29,18 @@ export function parseExpiresIn(value: string | number): number {
   if (typeof value === 'string') {
     // Regular expression to capture numbers (including decimals)
     // followed by valid time units.
-    const regex = /(\d+(?:\.\d+)?)(ms|s|m|h|d)/g;
+    const segment = '(\\d+(?:\\.\\d+)?)(ms|s|m|h|d)';
+    // The whole string must be made of valid segments ("1h30m"), so typos
+    // like "5x" or "1h banana" are rejected instead of silently ignored.
+    if (!new RegExp(`^(?:${segment})+$`).test(value.trim())) {
+      throw new Error(`Invalid expiresIn format: "${value}"`);
+    }
+    const regex = new RegExp(segment, 'g');
     let totalMilliseconds = 0;
     let match: RegExpExecArray | null;
 
     // Iterate over all matches and convert each to milliseconds.
-    while ((match = regex.exec(value)) !== null) {
+    while ((match = regex.exec(value.trim())) !== null) {
       const [, amountStr, unit] = match; // Destructure the match array
       const amount = parseFloat(amountStr);
 
@@ -65,5 +72,5 @@ export function parseExpiresIn(value: string | number): number {
   }
 
   // If no valid segments were found or the format is unsupported, throw an error.
-  throw new Error('Invalid expiresIn format');
+  throw new Error(`Invalid expiresIn format: "${String(value)}"`);
 }

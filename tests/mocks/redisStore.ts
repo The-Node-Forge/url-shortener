@@ -1,5 +1,3 @@
-/* eslint-disable no-unused-vars */
-
 export interface StoreEntry {
   url: string;
   expiresAt?: number; // Add this property to support TTL functionality.

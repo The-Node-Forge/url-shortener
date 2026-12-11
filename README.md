@@ -53,8 +53,7 @@ npm install redis
 
 ```ts
 import { createClient } from 'redis';
-import { RedisStore } from '@the-node-forge/url-shortener/stores/redisStore';
-import { URLShortener } from '@the-node-forge/url-shortener';
+import { URLShortener, RedisStore } from '@the-node-forge/url-shortener';
 
 const client = createClient();
 await client.connect();
@@ -90,12 +89,12 @@ console.log(result); // https://example.com/very/long/url
 
 ### `shorten(longUrl, options?)`
 
-| Option      | Type      | Required | Description                        |
-| ----------- | --------- | -------- | ---------------------------------- |
-| `longUrl`   | `string`  | ✅       | The URL to shorten                 |
-| `alias`     | `string`  | ❌       | Custom code (e.g., "my-link")      |
-| `expiresIn` | `string`  | ❌       | TTL like "1h", "30m", "7d"         |
-| `override`  | `boolean` | ❌       | Replace alias if it already exists |
+| Option      | Type      | Required | Description                                                    |
+| ----------- | --------- | -------- | -------------------------------------------------------------- |
+| `longUrl`   | `string`  | ✅       | The `http(s)` URL to shorten                                   |
+| `alias`     | `string`  | ❌       | Custom code, 1-64 chars of `A-Z a-z 0-9 - _` (e.g., "my-link") |
+| `expiresIn` | `string`  | ❌       | TTL like "1h", "30m", "7d"                                     |
+| `override`  | `boolean` | ❌       | Replace alias if it already exists                             |
 
 ### `resolve(alias)`
 
